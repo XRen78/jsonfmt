@@ -1,0 +1,16 @@
+[package]
+name = "jsonfmt"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency Rust CLI to pretty-print, minify, validate, query by dot-path, and structurally diff JSON files."
+license = "MIT"
+keywords = ["json", "formatter", "cli", "diff", "rust"]
+categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "jsonfmt"
+path = "src/main.rs"
+
+[lib]
+name = "jsonfmt"
+path = "src/lib.rs"
