@@ -36,16 +36,17 @@ fn main() -> ExitCode {
     }
 }
 
-fn read_input(path: Option<&str>) -> Result<String, String> {
+fn read_input(path: Option<&str>) -> Result<String, (io::ErrorKind, String)> {
     match path {
         Some("-") | None => {
             let mut buf = String::new();
             io::stdin()
                 .read_to_string(&mut buf)
-                .map_err(|e| format!("Failed to read stdin: {}", e))?;
+                .map_err(|e| (e.kind(), format!("Failed to read stdin: {}", e)))?;
             Ok(buf)
         }
-        Some(p) => fs::read_to_string(p).map_err(|e| format!("Failed to read '{}': {}", p, e)),
+        Some(p) => fs::read_to_string(p)
+            .map_err(|e| (e.kind(), format!("Failed to read '{}': {}", p, e))),
     }
 }
 
@@ -54,6 +55,7 @@ fn run_format(args: &[String], minify: bool) -> ExitCode {
     let mut indent: usize = 2;
     let mut sort_keys = false;
     let mut write_in_place = false;
+    let mut check_only = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -68,6 +70,7 @@ fn run_format(args: &[String], minify: bool) -> ExitCode {
             }
             "--sort-keys" | "-s" => sort_keys = true,
             "--write" | "-w" => write_in_place = true,
+            "--check" => check_only = true,
             "-" => file = None,
             flag if flag.starts_with('-') => {
                 eprintln!("Unknown flag '{}'", flag);
@@ -78,9 +81,18 @@ fn run_format(args: &[String], minify: bool) -> ExitCode {
         i += 1;
     }
 
+    if check_only && write_in_place {
+        eprintln!("--check cannot be combined with --write");
+        return ExitCode::from(2);
+    }
+
     let raw = match read_input(file.as_deref()) {
         Ok(s) => s,
-        Err(e) => {
+        Err((io::ErrorKind::InvalidData, e)) if check_only => {
+            eprintln!("Invalid JSON: {}", e);
+            return ExitCode::from(1);
+        }
+        Err((_, e)) => {
             eprintln!("{}", e);
             return ExitCode::from(2);
         }
@@ -104,6 +116,17 @@ fn run_format(args: &[String], minify: bool) -> ExitCode {
         to_pretty(&val, indent)
     };
 
+    if check_only {
+        if raw == rendered {
+            return ExitCode::SUCCESS;
+        }
+        match file.as_deref() {
+            Some(p) => eprintln!("Formatting differs: '{}'", p),
+            None => eprintln!("Formatting differs: stdin"),
+        }
+        return ExitCode::from(1);
+    }
+
     if write_in_place {
         let Some(ref p) = file else {
             eprintln!("--write requires an input file path");
@@ -124,7 +147,7 @@ fn run_check(args: &[String]) -> ExitCode {
     let path = args.first().map(String::as_str);
     let raw = match read_input(path) {
         Ok(s) => s,
-        Err(e) => {
+        Err((_, e)) => {
             eprintln!("{}", e);
             return ExitCode::from(2);
         }
@@ -159,7 +182,7 @@ fn run_get(args: &[String]) -> ExitCode {
 
     let input = match read_input(file) {
         Ok(s) => s,
-        Err(e) => {
+        Err((_, e)) => {
             eprintln!("{}", e);
             return ExitCode::from(2);
         }
@@ -228,11 +251,16 @@ USAGE:
   jsonfmt <COMMAND> [OPTIONS]
 
 COMMANDS:
-  format [FILE]          Pretty-print JSON (--indent N, --sort-keys, --write)
-  minify [FILE]          Minify JSON (--sort-keys, --write)
+  format [FILE]          Pretty-print JSON (--indent N, --sort-keys, --write or --check)
+  minify [FILE]          Minify JSON (--sort-keys, --write or --check)
   check [FILE]           Validate JSON syntax (exit 0 if valid, 1 if invalid)
   get <PATH> [FILE]      Query a value by dot-path (e.g. users.0.name) [--raw]
-  diff <A> <B>           Structural diff between two JSON files"#,
+  diff <A> <B>           Structural diff between two JSON files
+
+FORMAT CHECKS:
+  Use format --check or minify --check to compare without writing.
+  Omit FILE or use - to read stdin.
+  Exit 0 if unchanged, 1 if formatting differs or JSON is invalid, 2 on usage or I/O errors."#,
         VERSION
     );
 }

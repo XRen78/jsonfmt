@@ -29,10 +29,21 @@ cargo install --git https://github.com/XRen78/jsonfmt
 ```bash
 jsonfmt format data.json --sort-keys --indent 2
 jsonfmt minify data.json --write
+jsonfmt format data.json --check --sort-keys --indent 2
+jsonfmt minify data.json --check
 jsonfmt check config.json
 jsonfmt get server.port config.json
 jsonfmt diff config.a.json config.b.json
 ```
+
+### Check formatting without changing files
+
+`format --check` and `minify --check` compare the input byte for byte with the
+command's normal output, including the final newline and any formatting options.
+They never write to the file or to stdout. Exit status is **0** for an exact match,
+**1** for different formatting or invalid JSON, and **2** for usage or I/O errors.
+These flags cannot be combined with `--write`. Omit the file name or use `-` to
+check stdin. The standalone `jsonfmt check` command still checks syntax only.
 
 ## License
 
